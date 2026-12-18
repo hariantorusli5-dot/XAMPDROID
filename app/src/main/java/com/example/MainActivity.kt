@@ -93,6 +93,7 @@ import com.example.ui.screens.FileManagerScreen
 import com.example.ui.screens.PreviewScreen
 import com.example.ui.screens.ServerControlScreen
 import com.example.ui.screens.TerminalScreen
+import com.example.ui.components.PermissionsAndSettingsDialog
 import com.example.ui.theme.DroidXamppColors
 import com.example.ui.theme.DroidXamppTheme
 import com.example.ui.theme.JetBrainsMono
@@ -345,6 +346,10 @@ fun DroidXamppApp(vm: DroidXamppViewModel) {
                 onOpenPreview = { vm.selectTab(AppTab.PREVIEW) },
                 onOpenPhpMyAdmin = vm::openPhpMyAdmin,
                 onOpenAiAssistant = { vm.openAiAssistant() },
+                onOpenPermissionsDialog = {
+                  vm.refreshPermissionStatuses()
+                  showAboutDialog = true
+                },
                 onSetLogFilter = vm::setLogFilter,
                 onSetLogSearch = vm::setLogSearch,
                 onClearLogs = vm::clearLogs,
@@ -477,58 +482,14 @@ fun DroidXamppApp(vm: DroidXamppViewModel) {
   }
 
   if (showAboutDialog) {
-    AlertDialog(
-      onDismissRequest = { showAboutDialog = false },
-      title = { Text("Tentang & Pengaturan DroidXAMPP") },
-      text = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          Text(
-            text = "DroidXAMPP adalah aplikasi Web IDE & simulator panel kontrol XAMPP bergaya Material 3 yang bekerja penuh secara offline.",
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.textMuted,
-          )
-          Surface(
-            color = colors.infoBg,
-            shape = RoundedCornerShape(10.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, colors.info.copy(alpha = 0.35f)),
-          ) {
-            Column(
-              modifier = Modifier.padding(10.dp),
-              verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-              Text(
-                text = "Arsitektur Mesin Lokal",
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.info,
-                fontWeight = FontWeight.Bold,
-              )
-              Text(
-                text = "Server HTTP/1.1 berjalan nyata di socket 127.0.0.1 (dapat dibuka di browser eksternal), file disimpan langsung di disk, dan database memakai SQLite3 native. PHP menggunakan interpreter bawaan Kotlin (variabel, \$_GET, echo, date, phpinfo, mysqli).",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textMuted,
-              )
-            }
-          }
-        }
-      },
-      confirmButton = {
-        Button(onClick = { showAboutDialog = false }) { Text("Tutup") }
-      },
-      dismissButton = {
-        Button(
-          onClick = {
-            vm.resetAllData()
-            showAboutDialog = false
-          },
-          colors =
-            ButtonDefaults.buttonColors(
-              containerColor = colors.dangerBg,
-              contentColor = colors.danger,
-            ),
-        ) {
-          Text("Reset Data Awal")
-        }
-      },
+    PermissionsAndSettingsDialog(
+      state = state,
+      onDismiss = { showAboutDialog = false },
+      onRefreshStatuses = vm::refreshPermissionStatuses,
+      onConnectDeviceFolder = vm::connectDeviceFolder,
+      onImportMedia = vm::importMediaFiles,
+      onNotificationPermissionResult = vm::onNotificationPermissionResult,
+      onResetAllData = vm::resetAllData,
     )
   }
 }

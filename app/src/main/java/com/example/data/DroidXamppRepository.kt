@@ -140,6 +140,13 @@ class DroidXamppRepository(private val context: Context) {
     return file.lastModified()
   }
 
+  fun writeBytesOnDisk(virtualPath: String, bytes: ByteArray): Long {
+    val file = resolveWorkspaceFile(virtualPath) ?: return System.currentTimeMillis()
+    file.parentFile?.mkdirs()
+    file.writeBytes(bytes)
+    return file.lastModified()
+  }
+
   fun createDirOnDisk(virtualPath: String): Long {
     val dir = resolveWorkspaceFile(virtualPath) ?: return System.currentTimeMillis()
     dir.mkdirs()
@@ -360,6 +367,14 @@ class DroidXamppRepository(private val context: Context) {
       context.contentResolver.openInputStream(uri)?.use { it.bufferedReader(Charsets.UTF_8).readText() }
         ?: ""
     return displayName to text
+  }
+
+  fun readBytesFromUri(uri: Uri): Pair<String, ByteArray> {
+    val displayName = getDisplayNameFromUri(uri)
+    val bytes =
+      context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        ?: throw IllegalStateException("Tidak dapat membaca file dari perangkat.")
+    return displayName to bytes
   }
 
   fun readSqlFileFromUri(uri: Uri): Pair<String, String> {

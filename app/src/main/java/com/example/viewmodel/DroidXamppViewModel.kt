@@ -9,7 +9,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ai.AiChatMessage
 import com.example.ai.DroidXamppAiRepository
+import com.example.data.DevicePermissionsHelper
 import com.example.data.DroidXamppRepository
+import com.example.data.NetworkStatusSnapshot
 import com.example.data.SeedDefaults
 import com.example.engine.PhpAndSqlEngine
 import com.example.engine.SqlExecutionResult
@@ -121,6 +123,8 @@ data class DroidXamppUiState(
   // Device folder permission & sync status
   val hasDeviceFolderPermission: Boolean = false,
   val isSyncingDeviceFolder: Boolean = false,
+  val hasNotificationPermission: Boolean = false,
+  val networkStatus: NetworkStatusSnapshot = NetworkStatusSnapshot(),
 ) {
   val activeAiBaseUrl: String
     get() =
@@ -256,6 +260,10 @@ class DroidXamppViewModel(application: Application) : AndroidViewModel(applicati
       val shouldStartApache = loaded.services["apache"]?.running == true
       val shouldStartMysql = loaded.services["mysql"]?.running == true
 
+      val appCtx = getApplication<Application>()
+      val netSnapshot = withContext(Dispatchers.IO) { DevicePermissionsHelper.readNetworkStatus(appCtx) }
+      val hasNotifPerm = DevicePermissionsHelper.hasNotificationPermission(appCtx)
+
       _uiState.value =
         DroidXamppUiState(
           fs = loaded.fs,
@@ -268,6 +276,8 @@ class DroidXamppViewModel(application: Application) : AndroidViewModel(applicati
           activeDb = firstDb,
           activeTable = firstTbl,
           hasDeviceFolderPermission = hasTreePerm,
+          hasNotificationPermission = hasNotifPerm,
+          networkStatus = netSnapshot,
         )
 
       if (shouldStartApache) {
@@ -301,6 +311,11 @@ class DroidXamppViewModel(application: Application) : AndroidViewModel(applicati
           if (!silent) {
             appendLog(LogLevel.INFO, "apache", "HTTP Web Server berjalan pada http://127.0.0.1:$port/")
             emitToast("HTTP Web Server aktif di port $port.")
+            DevicePermissionsHelper.postServerNotification(
+              getApplication(),
+              "DroidXAMPP HTTP Server Aktif",
+              "Melayani proyek lokal pada port $port",
+            )
           }
           persistMeta()
         },
@@ -399,7 +414,42 @@ class DroidXamppViewModel(application: Application) : AndroidViewModel(applicati
 
   /* ==================== SAF DEVICE FOLDER SYNC ==================== */
 
+  fun refreshPermissionStatuses() {
+    val appCtx = getApplication<Application>()
+    val treeUriStr = _uiState.value.prefs.deviceTreeUri
+    val hasTree =
+      treeUriStr != null &&
+        repository.deviceFolderSync.hasPersistedReadWritePermission(Uri.parse(treeUriStr))
+    val hasNotif = DevicePermissionsHelper.hasNotificationPermission(appCtx)
+    viewModelScope.launch {
+      val netSnapshot = withContext(Dispatchers.IO) { DevicePermissionsHelper.readNetworkStatus(appCtx) }
+      _uiState.update {
+        it.copy(
+          hasDeviceFolderPermission = hasTree,
+          hasNotificationPermission = hasNotif,
+          networkStatus = netSnapshot,
+        )
+      }
+    }
+  }
+
+  fun onNotificationPermissionResult(granted: Boolean) {
+    val appCtx = getApplication<Application>()
+    if (granted) {
+      DevicePermissionsHelper.ensureNotificationChannel(appCtx)
+    }
+    _uiState.update { it.copy(hasNotificationPermission = DevicePermissionsHelper.hasNotificationPermission(appCtx)) }
+    if (granted) {
+      appendLog(LogLevel.INFO, "system", "Izin notifikasi sistem (POST_NOTIFICATIONS) diaktifkan.")
+      emitToast("Izin notifikasi diaktifkan.")
+    } else {
+      appendLog(LogLevel.INFO, "system", "Izin notifikasi tidak diberikan oleh pengguna.")
+      emitToast("Izin notifikasi belum aktif. Status tetap tampil di dalam aplikasi.")
+    }
+  }
+
   fun onAppResumed() {
+    refreshPermissionStatuses()
     val prefs = _uiState.value.prefs
     val uriStr = prefs.deviceTreeUri ?: return
     val treeUri = Uri.parse(uriStr)
@@ -1033,6 +1083,37 @@ class DroidXamppViewModel(application: Application) : AndroidViewModel(applicati
           else -> "$regularCount file berhasil diunggah ke $dir."
         }
       emitToast(msg)
+    }
+  }
+
+  fun importMediaFiles(uris: List<Uri>) {
+    if (uris.isEmpty()) return
+    val curDir = _uiState.value.currentDir
+    val targetDir = if (curDir.startsWith("/htdocs")) curDir else "/htdocs/assets"
+    viewModelScope.launch {
+      var savedCount = 0
+      withContext(Dispatchers.IO) {
+        repository.createDirOnDisk(targetDir)
+        uris.forEach { uri ->
+          runCatching {
+            val (fileName, bytes) = repository.readBytesFromUri(uri)
+            val full = joinPath(targetDir, fileName)
+            repository.writeBytesOnDisk(full, bytes)
+            savedCount++
+          }
+        }
+      }
+      if (savedCount == 0) {
+        emitToast("Tidak ada media yang berhasil diimpor.")
+        return@launch
+      }
+      val permsMap = _uiState.value.fs.mapValues { it.value.perm }
+      val rescanned = withContext(Dispatchers.IO) { repository.scanWorkspaceFs(permsMap) }
+      _uiState.update { it.copy(fs = rescanned) }
+      syncAllToDeviceFolder(silent = true)
+      persistMeta()
+      appendLog(LogLevel.INFO, "files", "$savedCount file media diimpor via Photo Picker ke $targetDir.")
+      emitToast("$savedCount file media diimpor ke $targetDir.")
     }
   }
 

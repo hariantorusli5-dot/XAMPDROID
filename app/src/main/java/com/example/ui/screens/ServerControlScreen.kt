@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.SettingsEthernet
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -93,6 +94,7 @@ fun ServerControlScreen(
   onOpenPreview: () -> Unit,
   onOpenPhpMyAdmin: () -> Unit,
   onOpenAiAssistant: () -> Unit,
+  onOpenPermissionsDialog: () -> Unit,
   onSetLogFilter: (LogLevel?) -> Unit,
   onSetLogSearch: (String) -> Unit,
   onClearLogs: () -> Unit,
@@ -160,6 +162,15 @@ fun ServerControlScreen(
           Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(Modifier.width(6.dp))
           Text("Atur Port")
+        }
+        FilledTonalButton(
+          onClick = onOpenPermissionsDialog,
+          modifier = Modifier.testTag("server_permissions_button"),
+          shape = RoundedCornerShape(10.dp),
+        ) {
+          Icon(Icons.Rounded.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(Modifier.width(6.dp))
+          Text("Izin & Akses")
         }
       }
     }
