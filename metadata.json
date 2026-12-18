@@ -1,0 +1,6 @@
+{
+  "name": "DroidXAMPP",
+  "description": "Mobile Web IDE and local server simulator with Apache, MySQL/MariaDB, PHP, and FTP controls, file manager, code editor, localhost preview, and SQL console.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
