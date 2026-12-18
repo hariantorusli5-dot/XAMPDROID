@@ -3,6 +3,7 @@ package com.example
 import com.example.data.DeviceTreeEntry
 import com.example.data.extractZipStream
 import com.example.data.planBidirectionalSync
+import com.example.data.safMimeForCreateDocument
 import com.example.model.FsNode
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -130,5 +131,13 @@ class ZipAndDeviceSyncTest {
     assertFalse("/htdocs/deleted_in_app.php" in plan.nextSyncedPaths)
     assertTrue("/htdocs/created_on_device.php" in plan.nextSyncedPaths)
     assertTrue("/htdocs/created_in_app.php" in plan.nextSyncedPaths)
+  }
+
+  @Test
+  fun `safMimeForCreateDocument uses octet-stream so SAF never appends txt or text suffix to code files`() {
+    val codeFiles = listOf("index.php", "db.sql", "httpd.conf", "my.cnf", ".htaccess", "about.htm", "app.js", "style.css")
+    codeFiles.forEach { fileName ->
+      assertEquals("application/octet-stream", safMimeForCreateDocument(fileName))
+    }
   }
 }

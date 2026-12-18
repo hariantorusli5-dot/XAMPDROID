@@ -206,12 +206,7 @@ class DeviceFolderSyncManager(private val context: Context) {
           if (existingDocId != null) {
             DocumentsContract.buildDocumentUriUsingTree(treeUri, existingDocId)
           } else {
-            DocumentsContract.createDocument(
-              resolver,
-              parentUri,
-              mimeForFileName(fileNode.name),
-              fileNode.name,
-            ) ?: continue
+            createExactDocument(resolver, parentUri, fileNode.name) ?: continue
           }
         val diskFile = resolveSafeWorkspaceFile(canonicalBase, basePrefix, fileNode.path)
         val bytesToWrite =
@@ -261,9 +256,7 @@ class DeviceFolderSyncManager(private val context: Context) {
           if (existingFileDocId != null) {
             DocumentsContract.buildDocumentUriUsingTree(treeUri, existingFileDocId)
           } else {
-            val mime = mimeForFileName(fileNode.name)
-            DocumentsContract.createDocument(resolver, parentUri, mime, fileNode.name)
-              ?: continue
+            createExactDocument(resolver, parentUri, fileNode.name) ?: continue
           }
         resolver.openOutputStream(targetDocUri, "wt")?.use { os ->
           os.write(fileNode.content.toByteArray(Charsets.UTF_8))
@@ -289,12 +282,8 @@ class DeviceFolderSyncManager(private val context: Context) {
           if (existing != null) {
             DocumentsContract.buildDocumentUriUsingTree(treeUri, existing)
           } else {
-            DocumentsContract.createDocument(
-              resolver,
-              parentUri,
-              mimeForFileName(node.name),
-              node.name,
-            ) ?: error("Gagal membuat file di folder perangkat.")
+            createExactDocument(resolver, parentUri, node.name)
+              ?: error("Gagal membuat file di folder perangkat.")
           }
         val bytes =
           if (diskFile != null && diskFile.exists() && diskFile.isFile) diskFile.readBytes()
@@ -395,15 +384,46 @@ class DeviceFolderSyncManager(private val context: Context) {
     return null
   }
 
-  private fun mimeForFileName(name: String): String =
-    when (name.substringAfterLast('.', "").lowercase()) {
-      "html", "htm" -> "text/html"
-      "css" -> "text/css"
-      "js" -> "application/javascript"
-      "json" -> "application/json"
-      "txt", "conf", "ini", "cnf", "sql", "php", "htaccess" -> "text/plain"
-      else -> "application/octet-stream"
+  internal fun createExactDocument(
+    resolver: android.content.ContentResolver,
+    parentUri: Uri,
+    desiredName: String,
+  ): Uri? {
+    val createdUri =
+      DocumentsContract.createDocument(
+        resolver,
+        parentUri,
+        safMimeForCreateDocument(desiredName),
+        desiredName,
+      ) ?: return null
+
+    val actualName = queryDisplayName(resolver, createdUri)
+    if (actualName != null && actualName != desiredName) {
+      val renamed = runCatching { DocumentsContract.renameDocument(resolver, createdUri, desiredName) }.getOrNull()
+      if (renamed != null) return renamed
     }
+    return createdUri
+  }
+
+  private fun queryDisplayName(resolver: android.content.ContentResolver, docUri: Uri): String? {
+    return runCatching {
+      resolver.query(
+        docUri,
+        arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+        null,
+        null,
+        null,
+      )?.use { cursor ->
+        if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getString(0) else null
+      }
+    }.getOrNull()
+  }
+}
+
+internal fun safMimeForCreateDocument(name: String): String {
+  // Always use application/octet-stream when creating files via SAF so Android's
+  // ExternalStorageProvider never appends ".txt" or ".text" (e.g. index.php -> index.php.text).
+  return "application/octet-stream"
 }
 
 private const val MTIME_TOLERANCE_MS = 2_000L
